@@ -262,6 +262,7 @@ def extract_certificate_fields(
             )
 
     review_flags = list(dict.fromkeys(review_flags))
+    detailed_result["review_required"] = list(review_flags)
 
     # 14. Return both legacy and detailed extraction results.
     return {

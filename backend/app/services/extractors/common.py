@@ -2,6 +2,34 @@ import re
 from typing import Any
 
 
+# Tokens made only of these characters are decorative borders, not text.
+BORDER_CHARS = set("|¦[]{}_~")
+
+# A horizontal gap wider than this many word heights starts a new segment.
+MAX_WORD_GAP_RATIO = 2.5
+
+
+def split_by_gap(
+    words: list[dict[str, Any]],
+    average_height: float
+) -> list[list[dict[str, Any]]]:
+    """Split one visual row into separate column segments."""
+
+    ordered = sorted(words, key=lambda word: word["box"]["left"])
+    segments = [[ordered[0]]]
+
+    for word in ordered[1:]:
+        previous = segments[-1][-1]["box"]
+        gap = word["box"]["left"] - (previous["left"] + previous["width"])
+
+        if gap > average_height * MAX_WORD_GAP_RATIO:
+            segments.append([word])
+        else:
+            segments[-1].append(word)
+
+    return segments
+
+
 def group_words_into_lines(
     ocr_pages: list[dict[str, Any]],
     vertical_tolerance: float = 0.5
@@ -17,6 +45,7 @@ def group_words_into_lines(
         valid_words = [
             word for word in words
             if word.get("text", "").strip() and word.get("box")
+            and not set(word["text"].strip()) <= BORDER_CHARS
         ]
 
         valid_words.sort(
@@ -69,12 +98,15 @@ def group_words_into_lines(
                     for item in matching_line["words"]
                 ) / len(matching_line["words"])
 
-        for line in page_lines:
-            line_words = sorted(
-                line["words"],
-                key=lambda word: word["box"]["left"]
+        segments = [
+            segment
+            for line in page_lines
+            for segment in split_by_gap(
+                line["words"], line["average_height"]
             )
+        ]
 
+        for line_words in segments:
             confidences = [
                 word["confidence"] for word in line_words
             ]
@@ -217,6 +249,36 @@ def build_word_evidence(
     }
 
 
+def find_right_neighbour(
+    lines: list[dict[str, Any]],
+    label_line: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Find the nearest segment on the same row, right of a label."""
+
+    box = label_line["box"]
+    center = box["top"] + box["height"] / 2
+    right = box["left"] + box["width"]
+
+    candidates = [
+        line for line in lines
+        if line["page"] == label_line["page"]
+        and line["box"]["left"] >= right
+        and abs(line["box"]["top"] + line["box"]["height"] / 2 - center)
+        <= box["height"] * 0.5
+    ]
+
+    if not candidates:
+        return None
+
+    nearest = min(candidates, key=lambda line: line["box"]["left"])
+
+    # Another label ("Roll No:") is not a value.
+    if ":" in nearest["text"]:
+        return None
+
+    return nearest
+
+
 def find_label_values(
     lines: list[dict[str, Any]],
     label_pattern: str
@@ -251,6 +313,19 @@ def find_label_values(
                     "evidence": label_line
                 })
                 continue
+
+        if matched_label.endswith((":", "=", "-")):
+            right_value = find_right_neighbour(lines, label_line)
+
+            if right_value:
+                value = right_value["text"].strip(" \t:=-|_")
+
+                if value:
+                    matches.append({
+                        "value": value,
+                        "evidence": right_value
+                    })
+                    continue
 
         # Otherwise, find the label's actual spatial position.
         label_box = get_label_box(label_line, match)

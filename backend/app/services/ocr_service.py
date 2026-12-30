@@ -97,6 +97,11 @@ def extract_text(file_content: bytes, file_type: str):
             ) from error
 
         try:
+            if pdf.needs_pass:
+                raise ValueError(
+                    "Password-protected PDFs are not supported."
+                )
+
             if len(pdf) > MAX_PDF_PAGES:
                 raise ValueError(
                     f"PDF cannot contain more than {MAX_PDF_PAGES} pages."
@@ -153,6 +158,11 @@ def extract_text(file_content: bytes, file_type: str):
                     )
 
                 image = source_image.convert("RGB")
+
+        except Image.DecompressionBombError as error:
+            raise ValueError(
+                "Image exceeds the maximum allowed size of 20 megapixels."
+            ) from error
 
         except (UnidentifiedImageError, OSError) as error:
             raise ValueError(

@@ -1,6 +1,7 @@
 import logging
 
 from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi.concurrency import run_in_threadpool
 
 from app.services.pipeline import process_certificate
 
@@ -85,7 +86,9 @@ async def process_uploaded_certificate(file: UploadFile = File(...)):
     validate_file(content, file.content_type)
 
     try:
-        result = process_certificate(
+        # OCR is blocking, so keep it off the event loop.
+        result = await run_in_threadpool(
+            process_certificate,
             content,
             file.content_type
         )
