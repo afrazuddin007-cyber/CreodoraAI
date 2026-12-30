@@ -9,6 +9,23 @@ BORDER_CHARS = set("|¦[]{}_~")
 MAX_WORD_GAP_RATIO = 2.5
 
 
+# Words below this confidence are usually logo or ornament noise.
+MIN_WORD_CONFIDENCE = 0.25
+
+
+def is_noise(word: dict[str, Any]) -> bool:
+    """Check whether an OCR token should be left out of line grouping."""
+
+    text = word["text"].strip()
+    confidence = word.get("confidence", 0)
+
+    if set(text) <= BORDER_CHARS or confidence < MIN_WORD_CONFIDENCE:
+        return True
+
+    # Stray symbols read from artwork, such as a lone "=".
+    return not any(c.isalnum() for c in text) and confidence < 0.6
+
+
 def split_by_gap(
     words: list[dict[str, Any]],
     average_height: float
@@ -45,7 +62,7 @@ def group_words_into_lines(
         valid_words = [
             word for word in words
             if word.get("text", "").strip() and word.get("box")
-            and not set(word["text"].strip()) <= BORDER_CHARS
+            and not is_noise(word)
         ]
 
         valid_words.sort(
@@ -439,6 +456,38 @@ def find_label_values(
     return matches
 
 
+def find_recipient_line(
+    lines: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """Find the name line directly below a "presented to" statement."""
+
+    for line in lines:
+        if not re.search(
+            r"\b(?:presented|awarded)\s+to\s*:?\s*$",
+            line["text"],
+            re.IGNORECASE
+        ):
+            continue
+
+        box = line["box"]
+        bottom = box["top"] + box["height"]
+        max_gap = max(box["height"] * 6, 80)
+
+        candidates = [
+            other for other in lines
+            if other["page"] == line["page"]
+            and 0 <= other["box"]["top"] - bottom <= max_gap
+            and other["box"]["left"] < box["left"] + box["width"]
+            and other["box"]["left"] + other["box"]["width"] > box["left"]
+            and re.fullmatch(r"[A-Za-z][A-Za-z .'-]+", other["text"])
+        ]
+
+        if candidates:
+            return min(candidates, key=lambda item: item["box"]["top"])
+
+    return None
+
+
 class CommonExtractor:
     """Extract fields commonly found across certificate types."""
 
@@ -559,5 +608,15 @@ class CommonExtractor:
                         "evidence": line
                     }
                     break
+
+        # An unlabelled name printed below "presented to".
+        if "student_name" not in extracted:
+            name_line = find_recipient_line(lines)
+
+            if name_line:
+                extracted["student_name"] = {
+                    "value": name_line["text"],
+                    "evidence": name_line
+                }
 
         return extracted

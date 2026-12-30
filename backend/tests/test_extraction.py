@@ -110,7 +110,7 @@ def test_no_extracted_value_without_evidence():
 def test_unknown_category_is_flagged_for_review():
 
     ocr_pages = make_ocr_pages([
-        "Certificate of Participation",
+        "Certificate of Appreciation",
         "Presented to Afrazuddin Khaja",
     ])
 

@@ -12,6 +12,7 @@ EXPLICIT_CATEGORY_PATTERNS = {
     "achievement": [
         r"\bcertificate\s+of\s+achievement\b",
         r"\baward\s+certificate\b",
+        r"\bcertificate\s+of\s+participation\b",
     ],
     "training": [
         r"\bcertificate\s+of\s+course\s+completion\b",
@@ -42,6 +43,7 @@ CATEGORY_PATTERNS = {
     "achievement": [
         r"\baward\b",
         r"\bachievement\b",
+        r"\bparticipat(?:ion|ing|ed)\b",
         r"\bhackathon\b",
         r"\bcompetition\b",
         r"\bfirst place\b",

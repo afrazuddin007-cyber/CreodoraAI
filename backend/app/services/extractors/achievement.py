@@ -107,6 +107,29 @@ class AchievementExtractor:
                     "evidence": line
                 }
 
+            # Event named after "participating in".
+            match = re.search(
+                r"\bparticipat(?:ing|ed)\s+in\s+(?:the\s+)?([^,.]+)",
+                text,
+                re.IGNORECASE
+            )
+
+            if match:
+                extracted["event_name"] = {
+                    "value": match.group(1).strip(),
+                    "evidence": line
+                }
+
+            if re.search(
+                r"\bcertificate\s+of\s+participation\b",
+                text,
+                re.IGNORECASE
+            ):
+                extracted["certificate_title"] = {
+                    "value": "Certificate of Participation",
+                    "evidence": line
+                }
+
             # 6. Achievement certificate heading.
             if re.search(
                 r"\bcertificate\s+of\s+achievement\b",

@@ -53,3 +53,19 @@ def test_huge_image_is_a_client_error():
     Image.new("1", (20000, 10000)).save(buffer, "PNG")
     with pytest.raises(ValueError):
         extract_text(buffer.getvalue(), "image/png")
+
+
+def test_participation_certificate_with_logo_noise():
+    result = extract_certificate_fields(pages(
+        row("SAMPLE ENGINEERING COLLEGE", 400, 50) + row("=", 1100, 50, 0.48) + row("sss.", 1160, 50, 0.05),
+        row("Affiliated to Sample University", 500, 150),
+        row("NBA Accredited Courses", 500, 210),
+        row("CERTIFICATE OF PARTICIPATION", 450, 700),
+        row("THIS CERTIFICATE IS PRESENTED TO", 450, 790),
+        row("Meera Iyer", 650, 870),
+        row("For actively participating in CODEFEST, a web challenge", 400, 1000),
+    ))
+    assert result["certificate_category"] == "achievement"
+    assert result["issuing_institution"] == "SAMPLE ENGINEERING COLLEGE"
+    assert result["student_name"] == "Meera Iyer"
+    assert result["event_name"] == "CODEFEST"
