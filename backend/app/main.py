@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.api.certificates import router as certificates_router
 from app.api.issuer import router as issuer_router
+from app.api.verify import router as verify_router
 from app.db.mongo import ensure_indexes, get_db
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ app = FastAPI(
 
 app.include_router(certificates_router)
 app.include_router(issuer_router)
+app.include_router(verify_router)
 
 
 @app.get("/")

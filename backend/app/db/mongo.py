@@ -39,3 +39,6 @@ def ensure_indexes(db: Database) -> None:
     db.certificates.create_index(
         [("holder_name_normalized", ASCENDING)]
     )
+    db.verifications.create_index(
+        [("verification_id", ASCENDING)], unique=True
+    )
