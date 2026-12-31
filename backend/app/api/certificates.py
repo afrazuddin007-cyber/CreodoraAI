@@ -1,8 +1,9 @@
 import logging
 
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
+from app.api.deps import get_current_user
 from app.services.pipeline import process_certificate
 
 
@@ -79,7 +80,10 @@ async def upload_certificate(file: UploadFile = File(...)):
 
 
 @router.post("/ocr")
-async def process_uploaded_certificate(file: UploadFile = File(...)):
+async def process_uploaded_certificate(
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user),
+):
 
     content = await file.read(MAX_FILE_SIZE + 1)
 

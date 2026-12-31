@@ -8,3 +8,6 @@ Pillow
 numpy
 pytesseract
 pymongo
+
+PyJWT
+bcrypt

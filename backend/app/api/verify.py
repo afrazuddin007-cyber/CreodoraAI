@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 
@@ -7,9 +8,11 @@ from fastapi.concurrency import run_in_threadpool
 from pymongo.database import Database
 
 from app.api.certificates import MAX_FILE_SIZE, validate_file
+from app.api.deps import verify_rate_limit
 from app.db.mongo import get_db
 from app.services.hashing import sha256_hex
 from app.services.pipeline import process_certificate
+from app.services.reviews import create_review
 from app.services.verification import verify_against_records
 
 
@@ -113,7 +116,7 @@ def run_verification(db: Database, content: bytes, content_type: str):
     }
 
 
-@router.post("/verify")
+@router.post("/verify", dependencies=[Depends(verify_rate_limit)])
 async def verify_certificate(
     file: UploadFile = File(...),
     db: Database = Depends(get_db),
@@ -140,7 +143,27 @@ async def verify_certificate(
             detail="An error occurred while verifying the certificate."
         )
 
-    verification_id = uuid.uuid4().hex[:12]
+    verification_id = uuid.uuid4().hex[:16]
+
+    review_state = None
+
+    if outcome["status"] == "needs_review":
+        try:
+            await run_in_threadpool(
+                create_review,
+                db,
+                verification_id=verification_id,
+                file_sha256=outcome["file_sha256"],
+                reasons=outcome["reasons"],
+                comparisons=outcome["comparisons"],
+                extracted=outcome["extracted"],
+                matched_record=public_view(outcome["record"]),
+                content=content,
+                content_type=file.content_type,
+            )
+            review_state = "pending"
+        except Exception:
+            logger.exception("Could not queue the review")
 
     response = {
         "verification_id": verification_id,
@@ -152,6 +175,7 @@ async def verify_certificate(
         "extracted": outcome["extracted"],
         "review_required": outcome["review_required"],
         "file_sha256": outcome["file_sha256"],
+        "review_state": review_state,
     }
 
     try:
@@ -170,3 +194,31 @@ async def verify_certificate(
         logger.exception("Could not save verification history")
 
     return response
+
+
+@router.get("/verify/result/{verification_id}")
+async def verification_result(
+    verification_id: str,
+    db: Database = Depends(get_db),
+):
+    """Public: check on an earlier verification, e.g. after a review."""
+
+    if not re.fullmatch(r"[0-9a-f]{12,16}", verification_id):
+        raise HTTPException(status_code=404, detail="Result not found.")
+
+    doc = await run_in_threadpool(
+        db.verifications.find_one,
+        {"verification_id": verification_id},
+        {"_id": 0, "verification_id": 1, "status": 1, "review_state": 1,
+         "final_status": 1, "decided_at": 1, "created_at": 1},
+    )
+
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Result not found.")
+
+    if doc.get("final_status") is None and doc["status"] != "needs_review":
+        doc["final_status"] = doc["status"]
+
+    doc.setdefault("final_status", None)
+
+    return doc

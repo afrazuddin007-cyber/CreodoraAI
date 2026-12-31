@@ -32,6 +32,7 @@ def create_record(
     certificate_number: str | None = None,
     event_name: str | None = None,
     issue_date: str | None = None,
+    registered_by: str | None = None,
 ) -> dict[str, Any]:
 
     if certificate_number and db.certificates.find_one({
@@ -55,6 +56,7 @@ def create_record(
         "issue_date": issue_date,
         "file_sha256": file_sha256,
         "status": "active",
+        "registered_by": registered_by,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 

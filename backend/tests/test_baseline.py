@@ -1,5 +1,6 @@
 
 import pymupdf
+import pytest
 import pytesseract
 
 from io import BytesIO
@@ -8,9 +9,22 @@ from PIL import Image
 from app.services.ocr_service import resize_for_ocr
 from fastapi.testclient import TestClient
 from app.main import app
+from app.api.deps import get_current_user
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def logged_in_user():
+    """The OCR endpoint requires login; these tests are about OCR."""
+    app.dependency_overrides[get_current_user] = lambda: {
+        "user_id": "t", "role": "admin", "email": "t@example.com"
+    }
+
+    yield
+
+    app.dependency_overrides.clear()
 
 
 def test_root_endpoint():

@@ -39,6 +39,15 @@ def ensure_indexes(db: Database) -> None:
     db.certificates.create_index(
         [("holder_name_normalized", ASCENDING)]
     )
+    db.users.create_index([("email", ASCENDING)], unique=True)
+    db.users.create_index([("user_id", ASCENDING)], unique=True)
+    db.audit_log.create_index([("created_at", ASCENDING)])
+    db.reviews.create_index([("review_id", ASCENDING)], unique=True)
+    db.reviews.create_index([("state", ASCENDING), ("created_at", ASCENDING)])
+    db.reviews.create_index([("file_sha256", ASCENDING)])
+    db.review_files.create_index([("review_id", ASCENDING)], unique=True)
+    # Files of undecided reviews are deleted automatically after expiry.
+    db.review_files.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
     db.verifications.create_index(
         [("verification_id", ASCENDING)], unique=True
     )
